@@ -13,9 +13,9 @@
 #include "impl/SingleTap/SingleTapDetector.cpp"
 #include "impl/SingleTap/SingleTapEvent.cpp"
 
-// LongTap
-#include "impl/LongTap/LongTapDetector.cpp"
-#include "impl/LongTap/LongTapEvent.cpp"
+// LongPress
+#include "impl/LongPress/LongPressDetector.cpp"
+#include "impl/LongPress/LongPressEvent.cpp"
 
 // Drag
 #include "impl/Drag/DragDetector.cpp"

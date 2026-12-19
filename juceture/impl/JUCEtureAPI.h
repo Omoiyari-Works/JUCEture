@@ -22,9 +22,9 @@
 #include "SingleTap/SingleTapEvent.h"
 
 // Public API: Long tap support
-#include "LongTap/ILongTapHandler.h"
-#include "LongTap/ILongTapMediator.h"
-#include "LongTap/LongTapEvent.h"
+#include "LongPress/ILongPressHandler.h"
+#include "LongPress/ILongPressMediator.h"
+#include "LongPress/LongPressEvent.h"
 
 namespace JUCEtureAPI
 {

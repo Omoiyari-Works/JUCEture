@@ -10,7 +10,9 @@ GestureMediator::GestureMediator()
     : activeDragHandler(nullptr), activeDragComponent(nullptr),
       dragStartLocal(0.0f, 0.0f), lastLocal(0.0f, 0.0f),
       dragStartGlobal(0.0f, 0.0f), activePinchHandler(nullptr),
-      activePinchComponent(nullptr)
+      activePinchComponent(nullptr), activeLongPressHandler(nullptr),
+      activeLongPressComponent(nullptr), longPressStartLocal(0.0f, 0.0f),
+      longPressStartGlobal(0.0f, 0.0f)
 {
 }
 
@@ -392,23 +394,103 @@ void GestureMediator::resetPinchState()
     activePinchComponent = nullptr;
 }
 
-bool GestureMediator::onLongTap(float rawX, float rawY,
-                                juce::Point<float>& outLocalPt,
-                                juce::Point<float>& outGlobalPt,
-                                juce::Point<float>& outLocalPixels,
-                                juce::Point<float>& outGlobalPixels,
-                                ILongTapHandler*& outTarget)
+void GestureMediator::resetLongPressState()
+{
+    activeLongPressHandler = nullptr;
+    activeLongPressComponent = nullptr;
+    longPressStartLocal = juce::Point<float>(0.0f, 0.0f);
+    longPressStartGlobal = juce::Point<float>(0.0f, 0.0f);
+}
+
+ILongPressHandler* GestureMediator::getActiveLongPressHandler() const
+{
+    return activeLongPressHandler;
+}
+
+bool GestureMediator::onLongPressBegan(float rawX, float rawY,
+                                       LongPressCoordinates& outCoordinates,
+                                       ILongPressHandler*& outTarget)
 {
 #if JUCE_ANDROID
-    outTarget = getHandlerFromTopmostComponent<ILongTapHandler>(rawX, rawY, outLocalPt, outGlobalPt);
-    if (outTarget != nullptr)
+    juce::Point<float> localPt, globalPt;
+    outTarget = getHandlerFromTopmostComponent<ILongPressHandler>(rawX, rawY, localPt, globalPt);
+    if (outTarget == nullptr)
     {
-        outGlobalPixels = juce::Point<float>(rawX, rawY);
-        outLocalPixels = CoordinateConverter::logicalToPhysical(outLocalPt);
-        return true;
+        return false;
     }
-    return false;
+
+    auto* comp = dynamic_cast<juce::Component*>(outTarget);
+    if (comp == nullptr)
+    {
+        outTarget = nullptr;
+        return false;
+    }
+
+    activeLongPressHandler = outTarget;
+    activeLongPressComponent = comp;
+    longPressStartLocal = localPt;
+    longPressStartGlobal = globalPt;
+
+    outCoordinates.startLocalPt = localPt;
+    outCoordinates.currentLocalPt = localPt;
+    outCoordinates.startGlobalPt = globalPt;
+    outCoordinates.currentGlobalPt = globalPt;
+    return true;
 #else
+    juce::ignoreUnused(rawX, rawY, outCoordinates);
+    outTarget = nullptr;
     return false;
 #endif
+}
+
+bool GestureMediator::computeActiveLongPressCoordinates(float currentRawX, float currentRawY,
+                                                        LongPressCoordinates& outCoordinates) const
+{
+#if JUCE_ANDROID
+    if (activeLongPressHandler == nullptr || activeLongPressComponent == nullptr)
+    {
+        return false;
+    }
+
+    juce::Point<float> currLocal, currGlobal;
+    if (!CoordinateConverter::rawToComponentLocalAndGlobal(
+            *activeLongPressComponent, currentRawX, currentRawY, currLocal, currGlobal))
+    {
+        return false;
+    }
+
+    outCoordinates.startLocalPt = longPressStartLocal;
+    outCoordinates.currentLocalPt = currLocal;
+    outCoordinates.startGlobalPt = longPressStartGlobal;
+    outCoordinates.currentGlobalPt = currGlobal;
+    return true;
+#else
+    juce::ignoreUnused(currentRawX, currentRawY, outCoordinates);
+    return false;
+#endif
+}
+
+bool GestureMediator::onLongPressMoved(float /*startRawX*/, float /*startRawY*/,
+                                       float currentRawX, float currentRawY,
+                                       LongPressCoordinates& outCoordinates)
+{
+    return computeActiveLongPressCoordinates(currentRawX, currentRawY, outCoordinates);
+}
+
+bool GestureMediator::onLongPressEnded(float /*startRawX*/, float /*startRawY*/,
+                                       float currentRawX, float currentRawY,
+                                       LongPressCoordinates& outCoordinates)
+{
+    const bool result = computeActiveLongPressCoordinates(currentRawX, currentRawY, outCoordinates);
+    resetLongPressState();
+    return result;
+}
+
+bool GestureMediator::onLongPressCancelled(float /*startRawX*/, float /*startRawY*/,
+                                           float currentRawX, float currentRawY,
+                                           LongPressCoordinates& outCoordinates)
+{
+    const bool result = computeActiveLongPressCoordinates(currentRawX, currentRawY, outCoordinates);
+    resetLongPressState();
+    return result;
 }

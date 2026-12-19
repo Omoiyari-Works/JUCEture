@@ -3,15 +3,15 @@
 #include "SingleTap/ISingleTapMediator.h"
 #include "Drag/IDragMediator.h"
 #include "Pinch/IPinchMediator.h"
-#include "LongTap/ILongTapMediator.h"
+#include "LongPress/ILongPressMediator.h"
 #include "SingleTap/ISingleTapHandler.h"
 #include "Drag/IDragHandler.h"
 #include "Pinch/IPinchHandler.h"
-#include "LongTap/ILongTapHandler.h"
+#include "LongPress/ILongPressHandler.h"
 #include "CoordinateConverter.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
-class GestureMediator : public ISingleTapMediator, public IDragMediator, public IPinchMediator, public ILongTapMediator
+class GestureMediator : public ISingleTapMediator, public IDragMediator, public IPinchMediator, public ILongPressMediator
 {
   public:
     GestureMediator();
@@ -92,13 +92,24 @@ class GestureMediator : public ISingleTapMediator, public IDragMediator, public 
     // IPinchMediator implementation
     IPinchHandler* getActivePinchHandler() const override;
 
-    // ILongTapMediator implementation
-    bool onLongTap(float rawX, float rawY,
-                   juce::Point<float>& outLocalPt,
-                   juce::Point<float>& outGlobalPt,
-                   juce::Point<float>& outLocalPixels,
-                   juce::Point<float>& outGlobalPixels,
-                   ILongTapHandler*& outTarget) override;
+    // ILongPressMediator implementation
+    bool onLongPressBegan(float rawX, float rawY,
+                          LongPressCoordinates& outCoordinates,
+                          ILongPressHandler*& outTarget) override;
+
+    bool onLongPressMoved(float startRawX, float startRawY,
+                          float currentRawX, float currentRawY,
+                          LongPressCoordinates& outCoordinates) override;
+
+    bool onLongPressEnded(float startRawX, float startRawY,
+                          float currentRawX, float currentRawY,
+                          LongPressCoordinates& outCoordinates) override;
+
+    bool onLongPressCancelled(float startRawX, float startRawY,
+                              float currentRawX, float currentRawY,
+                              LongPressCoordinates& outCoordinates) override;
+
+    ILongPressHandler* getActiveLongPressHandler() const override;
 
   private:
     IDragHandler* activeDragHandler;
@@ -110,6 +121,11 @@ class GestureMediator : public ISingleTapMediator, public IDragMediator, public 
     IPinchHandler* activePinchHandler;
     juce::Component* activePinchComponent;
 
+    ILongPressHandler* activeLongPressHandler;
+    juce::Component* activeLongPressComponent;
+    juce::Point<float> longPressStartLocal;
+    juce::Point<float> longPressStartGlobal;
+
     // 指定座標の最前面コンポーネントがハンドラを持っている場合、そのハンドラを返す
     template <typename HandlerType>
     HandlerType* getHandlerFromTopmostComponent(float rawX, float rawY,
@@ -118,6 +134,12 @@ class GestureMediator : public ISingleTapMediator, public IDragMediator, public 
 
     void resetDragState();
     void resetPinchState();
+    void resetLongPressState();
+
+    // Computes coordinates for the active long press. Returns false if there is no active handler
+    // or the raw point cannot be converted.
+    bool computeActiveLongPressCoordinates(float currentRawX, float currentRawY,
+                                           LongPressCoordinates& outCoordinates) const;
 };
 
 template <typename HandlerType>
