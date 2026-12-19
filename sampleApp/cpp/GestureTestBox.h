@@ -7,6 +7,7 @@ class GestureTestBox : public juce::Component,
                        public ISingleTapHandler,
                        public IDragHandler,
                        public IPinchHandler,
+                       public ILongPressHandler,
                        private juce::Timer
 {
   public:
@@ -47,6 +48,12 @@ class GestureTestBox : public juce::Component,
     void onPinchScale(const PinchScaleEvent& event) override;
     void onPinchEnd(const PinchEndEvent& event) override;
 
+    // ILongPressHandler implementation
+    void onLongPressBegan(const LongPressEvent& event) override;
+    void onLongPressMoved(const LongPressEvent& event) override;
+    void onLongPressEnded(const LongPressEvent& event) override;
+    void onLongPressCancelled(const LongPressEvent& event) override;
+
   private:
     juce::Colour background;
     juce::String boxName;
@@ -80,6 +87,11 @@ class GestureTestBox : public juce::Component,
     float lastScale_totalX = 1.0f;
     float lastScale_totalY = 1.0f;
 
+    // Last notified long press phase ("Began" / "Moved" / "Ended" / "Cancelled")
+    juce::String lastLongPressPhase;
+    juce::Point<float> lastLongPress_start{0.0f, 0.0f};
+    juce::Point<float> lastLongPress_current{0.0f, 0.0f};
+
     bool hasLastScaleEnd = false;
     juce::Point<float> lastScaleEnd_focus{0.0f, 0.0f};
 
@@ -108,6 +120,7 @@ class GestureTestBox : public juce::Component,
     juce::Rectangle<int> pendingDirtyArea;
     bool frameTimerRunning = false;
 
+    void recordLongPress(const juce::String& phase, const LongPressEvent& event);
     void setTapText(const juce::String& text);
     void maybeSetInitialScreenBoundsStatus();
     void repaintStatusArea();
