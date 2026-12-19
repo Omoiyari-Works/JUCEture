@@ -12,7 +12,77 @@
 
 #if JUCE_ANDROID
 #include <jni.h>
+#include <juce_core/native/juce_JNIHelpers_android.h>
 #endif
+
+//==============================================================================
+namespace
+{
+// Used only when the label cannot be read from the Android resources.
+constexpr const char* kFallbackApplicationName = "JUCEture Sample App";
+
+#if JUCE_ANDROID
+// Reads the application label (strings.xml: app_name) through
+// context.getPackageManager().getApplicationLabel(context.getApplicationInfo()).
+juce::String readApplicationLabelFromResources()
+{
+    auto* env = juce::getEnv();
+    if (env == nullptr)
+        return {};
+
+    juce::LocalRef<jobject> context(juce::getAppContext());
+    if (context.get() == nullptr)
+        return {};
+
+    juce::LocalRef<jclass> contextClass(env->GetObjectClass(context.get()));
+    const jmethodID getPackageManager = env->GetMethodID(
+        contextClass.get(), "getPackageManager", "()Landroid/content/pm/PackageManager;");
+    const jmethodID getApplicationInfo = env->GetMethodID(
+        contextClass.get(), "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;");
+    if (getPackageManager == nullptr || getApplicationInfo == nullptr)
+        return {};
+
+    juce::LocalRef<jobject> packageManager(env->CallObjectMethod(context.get(), getPackageManager));
+    juce::LocalRef<jobject> applicationInfo(env->CallObjectMethod(context.get(), getApplicationInfo));
+    if (packageManager.get() == nullptr || applicationInfo.get() == nullptr)
+        return {};
+
+    juce::LocalRef<jclass> packageManagerClass(env->GetObjectClass(packageManager.get()));
+    const jmethodID getApplicationLabel = env->GetMethodID(
+        packageManagerClass.get(), "getApplicationLabel",
+        "(Landroid/content/pm/ApplicationInfo;)Ljava/lang/CharSequence;");
+    if (getApplicationLabel == nullptr)
+        return {};
+
+    juce::LocalRef<jobject> label(
+        env->CallObjectMethod(packageManager.get(), getApplicationLabel, applicationInfo.get()));
+    if (label.get() == nullptr)
+        return {};
+
+    juce::LocalRef<jclass> labelClass(env->GetObjectClass(label.get()));
+    const jmethodID toStringMethod = env->GetMethodID(labelClass.get(), "toString", "()Ljava/lang/String;");
+    if (toStringMethod == nullptr)
+        return {};
+
+    juce::LocalRef<jstring> labelString(
+        static_cast<jstring>(env->CallObjectMethod(label.get(), toStringMethod)));
+    if (labelString.get() == nullptr)
+        return {};
+
+    return juce::juceString(env, labelString.get());
+}
+#endif
+
+juce::String resolveApplicationName()
+{
+#if JUCE_ANDROID
+    const auto label = readApplicationLabelFromResources();
+    if (label.isNotEmpty())
+        return label;
+#endif
+    return kFallbackApplicationName;
+}
+} // namespace
 
 //==============================================================================
 // For Android: Global reference to MainComponent
@@ -31,7 +101,7 @@ class AndroidGUISampleProjectApplication : public juce::JUCEApplication
 
     const juce::String getApplicationName() override
     {
-        return "JUCEtureTestApp";
+        return resolveApplicationName();
     }
     const juce::String getApplicationVersion() override
     {
