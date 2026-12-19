@@ -17,9 +17,18 @@ public final class NotifierGestureFromAndroid {
     // Returns true if ISingleTapHandler was found and handled, false otherwise
     private static native boolean onSingleTap(float xPx, float yPx, float density);
 
-    // Notify C++ of long tap coordinates
-    // Returns true if ILongTapHandler was found and handled, false otherwise
-    private static native boolean onLongTap(float xPx, float yPx, float density);
+    // Long press gesture
+    // Returns true if an ILongPressHandler was found and notified of the long press begin.
+    private static native boolean onLongPressBegan(float xPx, float yPx, float density);
+
+    private static native void onLongPressMoved(float startRawX, float startRawY,
+            float currentRawX, float currentRawY, float density);
+
+    private static native void onLongPressEnded(float startRawX, float startRawY,
+            float currentRawX, float currentRawY, float density);
+
+    private static native void onLongPressCancelled(float startRawX, float startRawY,
+            float currentRawX, float currentRawY, float density);
 
     // Returns true if an IDragHandler was found and notified of the drag start.
     private static native boolean onDragStart(float startRawX, float startRawY,
@@ -129,9 +138,14 @@ public final class NotifierGestureFromAndroid {
         private float lastPinchSpanX = 0f;
         private float lastPinchSpanY = 0f;
         private boolean lastSingleTapHandled = false;
-        // True when an ILongTapHandler in C++ handled the current long press. While true,
-        // the rest of the touch sequence (ACTION_MOVE / ACTION_UP) is consumed.
-        private boolean longTapHandledByNative = false;
+        // True when an ILongPressHandler in C++ accepted the current long press. While true,
+        // the rest of the touch sequence (ACTION_MOVE / ACTION_UP) is consumed and normal
+        // drag notifications are suppressed.
+        private boolean longPressHandledByNative = false;
+        private float longPressStartRawX = 0f;
+        private float longPressStartRawY = 0f;
+        private float longPressLastRawX = 0f;
+        private float longPressLastRawY = 0f;
         private boolean postPinch = false;
         // True when an IPinchHandler in C++ accepted the current pinch. When false,
         // the pinch touch events are not consumed so that JUCE's normal mouse
@@ -176,7 +190,13 @@ public final class NotifierGestureFromAndroid {
                             try {
                                 // Pass screen coordinates (raw px) and density (move to top-level local in C++)
                                 final float density = context.getResources().getDisplayMetrics().density;
-                                longTapHandledByNative = onLongTap(e.getRawX(), e.getRawY(), density);
+                                longPressHandledByNative = onLongPressBegan(e.getRawX(), e.getRawY(), density);
+                                if (longPressHandledByNative) {
+                                    longPressStartRawX = e.getRawX();
+                                    longPressStartRawY = e.getRawY();
+                                    longPressLastRawX = longPressStartRawX;
+                                    longPressLastRawY = longPressStartRawY;
+                                }
                             } catch (UnsatisfiedLinkError err) {
                                 Log.e("NotifierGestureFromAndroid", "UnsatisfiedLinkError in onLongPress", err);
                             } catch (Throwable t) {
@@ -187,6 +207,11 @@ public final class NotifierGestureFromAndroid {
                         @Override
                         public boolean onScroll(MotionEvent dragStartPoint, MotionEvent dragCurrentPoint,
                                 float distanceX, float distanceY) {
+                            if (longPressHandledByNative) {
+                                // Normal drag notifications are suppressed while a long press is active.
+                                // Movement is notified through onLongPressMoved from onTouch().
+                                return true;
+                            }
                             if (pinching || postPinch) {
                                 // Suppress drag notifications while in a pinch or immediately after a pinch ends.
                                 // Consume the event only if an IPinchHandler handled the pinch.
@@ -281,7 +306,7 @@ public final class NotifierGestureFromAndroid {
 
             if (action == MotionEvent.ACTION_DOWN) {
                 lastSingleTapHandled = false; // Reset for new touch sequence
-                longTapHandledByNative = false;
+                longPressHandledByNative = false;
                 postPinch = false;            // Reset post-pinch drag suppression for new touch sequence
                 pinchHandledByNative = false;
             }
@@ -296,6 +321,7 @@ public final class NotifierGestureFromAndroid {
                         if (pointerCount == MIN_POINTER_COUNT_FOR_PINCH) {
                             // Second finger just touched down: start pinch
                             terminateDragDueToPinch();
+                            cancelLongPress(density);
                             pinching = true;
                             lastPinchSpan = calculateSpan(event);
                             lastPinchSpanX = calculateSpanX(event);
@@ -386,17 +412,20 @@ public final class NotifierGestureFromAndroid {
                 Log.e("NotifierGestureFromAndroid", "Throwable in pinch handling", t);
             }
 
-            // --- GestureDetector: tap, long-tap, drag ---
+            // --- Long press tracking: move / end / cancel notifications ---
+            notifyLongPressProgress(event, action, pointerCount, density);
+
+            // --- GestureDetector: tap, long press, drag ---
             final boolean handledGesture = detector.onTouchEvent(event);
 
             // Determine if we should consume the event
             boolean handled = false;
             if (action == MotionEvent.ACTION_UP) {
-                handled = lastSingleTapHandled || longTapHandledByNative;
+                handled = lastSingleTapHandled || longPressHandledByNative;
             } else if (pinching && pinchHandledByNative) {
                 handled = true;
             } else if (action != MotionEvent.ACTION_DOWN) {
-                handled = handledGesture || longTapHandledByNative;
+                handled = handledGesture || longPressHandledByNative;
             }
 
             // Drag end on ACTION_UP / ACTION_CANCEL
@@ -426,6 +455,59 @@ public final class NotifierGestureFromAndroid {
             }
 
             return handled;
+        }
+
+        // Notifies the C++ side of the progress of an active long press. A long press that has
+        // begun is always finished by exactly one of ended / cancelled.
+        private void notifyLongPressProgress(MotionEvent event, int action, int pointerCount, float density) {
+            if (!longPressHandledByNative) {
+                return;
+            }
+            try {
+                switch (action) {
+                    case MotionEvent.ACTION_MOVE:
+                        if (pointerCount == 1) {
+                            longPressLastRawX = event.getRawX();
+                            longPressLastRawY = event.getRawY();
+                            onLongPressMoved(longPressStartRawX, longPressStartRawY,
+                                    longPressLastRawX, longPressLastRawY, density);
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        longPressLastRawX = event.getRawX();
+                        longPressLastRawY = event.getRawY();
+                        onLongPressEnded(longPressStartRawX, longPressStartRawY,
+                                longPressLastRawX, longPressLastRawY, density);
+                        longPressHandledByNative = false;
+                        break;
+                    case MotionEvent.ACTION_CANCEL:
+                        cancelLongPress(density);
+                        break;
+                    default:
+                        break;
+                }
+            } catch (UnsatisfiedLinkError err) {
+                Log.e("NotifierGestureFromAndroid", "UnsatisfiedLinkError in long press handling", err);
+            } catch (Throwable t) {
+                Log.e("NotifierGestureFromAndroid", "Throwable in long press handling", t);
+            }
+        }
+
+        // Interrupts an active long press (system cancel or start of a pinch).
+        private void cancelLongPress(float density) {
+            if (!longPressHandledByNative) {
+                return;
+            }
+            try {
+                onLongPressCancelled(longPressStartRawX, longPressStartRawY,
+                        longPressLastRawX, longPressLastRawY, density);
+            } catch (UnsatisfiedLinkError err) {
+                Log.e("NotifierGestureFromAndroid", "UnsatisfiedLinkError in cancelLongPress", err);
+            } catch (Throwable t) {
+                Log.e("NotifierGestureFromAndroid", "Throwable in cancelLongPress", t);
+            } finally {
+                longPressHandledByNative = false;
+            }
         }
 
         private void terminateDragDueToPinch() {

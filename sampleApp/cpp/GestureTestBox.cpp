@@ -73,6 +73,14 @@ void GestureTestBox::setStatusText(const juce::String& text)
         else
             parts << "-";
 
+        parts << " \nLongPress=";
+        if (lastLongPressPhase.isNotEmpty())
+            parts << lastLongPressPhase
+                  << " start=" << fmtPt(lastLongPress_start)
+                  << " current=" << fmtPt(lastLongPress_current);
+        else
+            parts << "-";
+
         parts << " \nScaleBegin=";
         if (hasLastScaleBegin)
             parts << "focus=" << fmtPt(lastScaleBegin_focus);
@@ -149,6 +157,35 @@ void GestureTestBox::onDragEnd(const DragEndEvent& event)
     lastDragEnd_current = event.getCurrentLocal().inPt();
     lastDragEnd_delta = event.getDelta().inPt();
     setStatusText(juce::String());
+}
+
+// ILongPressHandler implementation
+void GestureTestBox::recordLongPress(const juce::String& phase, const LongPressEvent& event)
+{
+    lastLongPressPhase = phase;
+    lastLongPress_start = event.getStartLocal().inPt();
+    lastLongPress_current = event.getCurrentLocal().inPt();
+    setStatusText(juce::String());
+}
+
+void GestureTestBox::onLongPressBegan(const LongPressEvent& event)
+{
+    recordLongPress("Began", event);
+}
+
+void GestureTestBox::onLongPressMoved(const LongPressEvent& event)
+{
+    recordLongPress("Moved", event);
+}
+
+void GestureTestBox::onLongPressEnded(const LongPressEvent& event)
+{
+    recordLongPress("Ended", event);
+}
+
+void GestureTestBox::onLongPressCancelled(const LongPressEvent& event)
+{
+    recordLongPress("Cancelled", event);
 }
 
 void GestureTestBox::onPinchStart(const PinchStartEvent& event)

@@ -1,7 +1,7 @@
 #include "SingleTap/SingleTapDetector.h"
 #include "Drag/DragDetector.h"
 #include "Pinch/PinchDetector.h"
-#include "LongTap/LongTapDetector.h"
+#include "LongPress/LongPressDetector.h"
 #include "GestureMediator.h"
 #include "GesturePeerWatcher.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -15,7 +15,7 @@
 static std::unique_ptr<SingleTapDetector> gSingleTapDetector;
 static std::unique_ptr<DragDetector> gDragDetector;
 static std::unique_ptr<PinchDetector> gPinchDetector;
-static std::unique_ptr<LongTapDetector> gLongTapDetector;
+static std::unique_ptr<LongPressDetector> gLongPressDetector;
 
 // Detector初期化状態管理
 static bool gDetectorsInitialized = false;
@@ -42,7 +42,7 @@ void initializeDetectors()
     gSingleTapDetector = std::make_unique<SingleTapDetector>();
     gDragDetector = std::make_unique<DragDetector>();
     gPinchDetector = std::make_unique<PinchDetector>();
-    gLongTapDetector = std::make_unique<LongTapDetector>();
+    gLongPressDetector = std::make_unique<LongPressDetector>();
     gDetectorsInitialized = true;
 }
 
@@ -162,18 +162,54 @@ extern "C"
         }
     }
 
+    // Returns JNI_TRUE only if an ILongPressHandler was found for this long press.
     JNIEXPORT jboolean JNICALL
-    Java_com_juceture_android_NotifierGestureFromAndroid_onLongTap(
+    Java_com_juceture_android_NotifierGestureFromAndroid_onLongPressBegan(
         JNIEnv* /*env*/, jclass /*clazz*/, jfloat rawX, jfloat rawY,
         jfloat density)
     {
         juce::ignoreUnused(density);
-        if (gLongTapDetector != nullptr)
+        if (gLongPressDetector != nullptr)
         {
-            bool result = gLongTapDetector->onRawInput(rawX, rawY);
-            return result ? JNI_TRUE : JNI_FALSE;
+            return gLongPressDetector->onLongPressBeganRaw(rawX, rawY) ? JNI_TRUE : JNI_FALSE;
         }
         return JNI_FALSE;
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_juceture_android_NotifierGestureFromAndroid_onLongPressMoved(
+        JNIEnv* /*env*/, jclass /*clazz*/, jfloat startRawX, jfloat startRawY,
+        jfloat currentRawX, jfloat currentRawY, jfloat density)
+    {
+        juce::ignoreUnused(density);
+        if (gLongPressDetector != nullptr)
+        {
+            gLongPressDetector->onLongPressMovedRaw(startRawX, startRawY, currentRawX, currentRawY);
+        }
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_juceture_android_NotifierGestureFromAndroid_onLongPressEnded(
+        JNIEnv* /*env*/, jclass /*clazz*/, jfloat startRawX, jfloat startRawY,
+        jfloat currentRawX, jfloat currentRawY, jfloat density)
+    {
+        juce::ignoreUnused(density);
+        if (gLongPressDetector != nullptr)
+        {
+            gLongPressDetector->onLongPressEndedRaw(startRawX, startRawY, currentRawX, currentRawY);
+        }
+    }
+
+    JNIEXPORT void JNICALL
+    Java_com_juceture_android_NotifierGestureFromAndroid_onLongPressCancelled(
+        JNIEnv* /*env*/, jclass /*clazz*/, jfloat startRawX, jfloat startRawY,
+        jfloat currentRawX, jfloat currentRawY, jfloat density)
+    {
+        juce::ignoreUnused(density);
+        if (gLongPressDetector != nullptr)
+        {
+            gLongPressDetector->onLongPressCancelledRaw(startRawX, startRawY, currentRawX, currentRawY);
+        }
     }
 }
 #endif

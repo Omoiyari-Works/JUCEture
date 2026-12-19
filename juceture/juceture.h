@@ -38,10 +38,10 @@
 #include "impl/SingleTap/SingleTapEvent.h"
 #include "impl/SingleTap/SingleTapDetector.h"
 
-#include "impl/LongTap/ILongTapHandler.h"
-#include "impl/LongTap/ILongTapMediator.h"
-#include "impl/LongTap/LongTapEvent.h"
-#include "impl/LongTap/LongTapDetector.h"
+#include "impl/LongPress/ILongPressHandler.h"
+#include "impl/LongPress/ILongPressMediator.h"
+#include "impl/LongPress/LongPressEvent.h"
+#include "impl/LongPress/LongPressDetector.h"
 
 #include "impl/Drag/IDragHandler.h"
 #include "impl/Drag/IDragMediator.h"

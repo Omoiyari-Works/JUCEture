@@ -455,7 +455,7 @@ jobs:
     - name: Upload APK artifact
       id: upload-apk
       uses: actions/upload-artifact@v4
-      if: success()
+      if: steps.docker_build.outcome == 'success'
       with:
         name: app-apk
         path: sampleApp/android/app/build/outputs/apk/**/*.apk
@@ -463,7 +463,7 @@ jobs:
 
     # プルリクエストにコメントを追加（成功時）
     - name: Comment PR with build result
-      if: github.event_name == 'pull_request' && success()
+      if: github.event_name == 'pull_request' && steps.docker_build.outcome == 'success'
       uses: actions/github-script@v7
       with:
         script: |
@@ -506,7 +506,7 @@ jobs:
 
     # プルリクエストにコメントを追加（失敗時）
     - name: Comment PR with build failure
-      if: github.event_name == 'pull_request' && failure()
+      if: github.event_name == 'pull_request' && (failure() || steps.docker_build.outcome == 'failure') && steps.push-fix.outputs.push_success != 'true'
       uses: actions/github-script@v7
       with:
         script: |
@@ -542,3 +542,11 @@ jobs:
               body: comment
             });
           }
+
+    # docker_build は continue-on-error: true のため、ビルドが失敗してもジョブは成功扱いになる。
+    # 失敗を見逃さないよう、最後にジョブ自体を失敗させる。
+    - name: Fail job when build failed
+      if: always() && steps.docker_build.outcome == 'failure'
+      run: |
+        echo "Build with Docker Compose failed. See the log of that step."
+        exit 1

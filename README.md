@@ -353,27 +353,42 @@ public:
 };
 ```
 
-##### Long Tap
+##### Long Press
 
-Make your Component inherit from `ILongTapHandler` and implement the required method:
+Make your Component inherit from `ILongPressHandler` and implement all four methods:
 
 ```cpp
-#include "ILongTapHandler.h"
-#include "LongTapEvent.h"
+#include "ILongPressHandler.h"
+#include "LongPressEvent.h"
 
-class MyComponent : public juce::Component, public ILongTapHandler
+class MyComponent : public juce::Component, public ILongPressHandler
 {
 public:
-    void onLongTap(const LongTapEvent& event) override
+    void onLongPressBegan(const LongPressEvent& event) override
     {
-        // Handle long tap gesture
-        // event.getLocalPoint() - local coordinates
-        // event.getGlobalPoint() - global coordinates
+        // The finger has been held down long enough.
+        // event.getStartLocal().inPt() - press point in local coordinates
+    }
+
+    void onLongPressMoved(const LongPressEvent& event) override
+    {
+        // The finger moved while still pressed.
+        // event.getCurrentLocal().inPt() / event.getCurrentGlobal().inPt()
+    }
+
+    void onLongPressEnded(const LongPressEvent& event) override
+    {
+        // The finger was lifted.
+    }
+
+    void onLongPressCancelled(const LongPressEvent& event) override
+    {
+        // The long press was interrupted (e.g. by the start of a pinch).
     }
 };
 ```
 
-**Note**: Long tap detection is handled by the OS (Android) and automatically notified to the appropriate handler. The gesture is detected when the user presses and holds on the screen for a certain duration. The `onLongTap` method will be called when a long tap is detected at a position within your component's bounds.
+**Note**: Long press detection is handled by the OS (Android). `onLongPressBegan` is called when the user presses and holds at a position within your component's bounds. Every long press that has begun is finished by exactly one of `onLongPressEnded` or `onLongPressCancelled`. While a long press is active, normal drag notifications (`IDragHandler`) are suppressed for the same touch sequence.
 
 ### Building and Running
 
