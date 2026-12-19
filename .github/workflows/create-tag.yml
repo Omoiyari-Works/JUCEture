@@ -1,0 +1,59 @@
+name: Create Tag
+
+# 手動実行でバージョンタグを作成する。
+# FlashMashApp などの利用側は FetchContent の GIT_TAG でこのタグを参照する。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag to create (e.g. 0.2.0)'
+        required: true
+        type: string
+      ref:
+        description: 'Branch, tag or commit SHA to tag (default: main)'
+        required: false
+        default: main
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  create-tag:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.ref }}
+        fetch-depth: 0
+
+    # 入力値はシェルに直接展開せず、環境変数経由で受け取る（コマンドインジェクション対策）
+    - name: Validate version and check for existing tag
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::Invalid version '$VERSION'. Use the form MAJOR.MINOR.PATCH (e.g. 0.2.0)."
+          exit 1
+        fi
+        if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" > /dev/null 2>&1; then
+          echo "::error::Tag '$VERSION' already exists."
+          exit 1
+        fi
+
+    - name: Create and push tag
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        TARGET_SHA=$(git rev-parse HEAD)
+        git tag -a "$VERSION" -m "Release $VERSION" "$TARGET_SHA"
+        git push origin "refs/tags/$VERSION"
+        {
+          echo "## Tag created"
+          echo ""
+          echo "- Tag: \`$VERSION\`"
+          echo "- Commit: \`$TARGET_SHA\`"
+        } >> "$GITHUB_STEP_SUMMARY"
